@@ -6,6 +6,7 @@ halley
 halley-lift
 xdg-desktop-portal-halley
 luciole-git
+linux-wallpaperengine-git
 # Local packages
 local:cressida-git
 local:ghostline-bin
