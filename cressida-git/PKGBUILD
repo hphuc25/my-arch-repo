@@ -15,7 +15,7 @@
 pkgname=cressida-git
 _pkgname=cressida
 pkgver=0.1.0.r123.g5ef6821
-pkgrel=2
+pkgrel=3
 pkgdesc='Native Discord desktop client for Linux and Wayland'
 arch=('x86_64')
 url='https://github.com/Ly-sec/Cressida'
@@ -30,6 +30,7 @@ depends=(
   'glib2'
   'harfbuzz'
   'hicolor-icon-theme'
+  'hunspell'
   'libglvnd'
   'libjxl'
   'libpipewire'

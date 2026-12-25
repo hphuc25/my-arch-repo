@@ -69,16 +69,22 @@ jobs:
           id builder >/dev/null 2>&1 || useradd -m builder
           grep -q '^builder ALL=(ALL) NOPASSWD: ALL$' /etc/sudoers || echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
 
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
       - name: Configure makepkg for x86-64-v3 optimization
         run: |
           set -euo pipefail
-          echo "Downloading CachyOS v3 makepkg.conf..."
-          # -f + retries: a transient raw.githubusercontent error page (XML)
-          # must fail/retry here instead of landing in /etc/makepkg.conf.
-          curl -fsSL --retry 3 --retry-delay 2 --retry-all-errors -o /etc/makepkg.conf https://raw.githubusercontent.com/CachyOS/docker-makepkg/refs/heads/master/docker-makepkg-v3/makepkg.conf
-          echo "Downloading CachyOS v3 rust.conf..."
+          # Vendored copies of CachyOS's docker-makepkg v3 configs (refresh
+          # from that repo when needed): downloading them here raced with
+          # the other matrix jobs and intermittently got 503/XML error
+          # pages from raw.githubusercontent.com.
+          echo "Installing vendored CachyOS v3 makepkg.conf..."
+          cp "$GITHUB_WORKSPACE/.github/makepkg-v3/makepkg.conf" /etc/makepkg.conf
           mkdir -p /etc/makepkg.conf.d
-          curl -fsSL --retry 3 --retry-delay 2 --retry-all-errors -o /etc/makepkg.conf.d/rust.conf https://raw.githubusercontent.com/CachyOS/docker-makepkg/refs/heads/master/docker-makepkg-v3/rust.conf
+          cp "$GITHUB_WORKSPACE/.github/makepkg-v3/rust.conf" /etc/makepkg.conf.d/rust.conf
           sed -i 's/^PKGDEST=/#PKGDEST=/g' /etc/makepkg.conf
           sed -i 's/^LOGDEST=/#LOGDEST=/g' /etc/makepkg.conf
           sed -i 's/^PACKAGECARCH=/#PACKAGECARCH=/g' /etc/makepkg.conf
@@ -108,11 +114,6 @@ jobs:
           } >> /etc/pacman.conf
           fi
           pacman -Sy
-
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
 
       - name: Fix workspace ownership for build user
         run: chown -R builder:builder "$GITHUB_WORKSPACE"
