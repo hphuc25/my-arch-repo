@@ -1,0 +1,201 @@
+# Maintainer: hphuc25 <https://github.com/hphuc25>
+#
+# Upstream has no stable tagged release yet (only the old 0.0.1-alpha tag),
+# so this tracks the default branch. pkgver() derives the version from the
+# crate version in src/shojiwm/Cargo.toml plus the Git commit count, which
+# lets the release workflow rebuild only when upstream actually changes.
+#
+# Layout follows upstream's Nix package (nix/package.nix): the compositor
+# binary defaults to the TypeScript runtime under /usr/lib/shojiwm when not
+# run with --dev, and the xdg-desktop-portal-shojiwm backend ships in the
+# same package.
+
+pkgname=shojiwm-git
+pkgver=0.1.0.r1142.ge267bd1
+pkgrel=1
+pkgdesc='Highly customizable Wayland compositor configured with TypeScript/TSX'
+arch=('x86_64')
+url="https://github.com/bea4dev/ShojiWM"
+license=('MIT')
+depends=(
+  'dbus'
+  'libdisplay-info'
+  'libdrm'
+  'libglvnd'
+  'libinput'
+  'libxcb'
+  'libxkbcommon'
+  'lcms2'
+  'mesa'
+  'pixman'
+  'pipewire'
+  'seatd'
+  'systemd-libs'
+  'wayland'
+  'xcb-util-cursor'
+)
+makedepends=(
+  'cargo'
+  'clang'
+  'git'
+  'pkgconf'
+  'rust'
+  'wayland-protocols'
+)
+provides=('shojiwm')
+conflicts=('shojiwm')
+optdepends=(
+  'xorg-xwayland: X11 application support via the embedded xwayland-satellite'
+  'xdg-desktop-portal-gtk: fallback backend for common file/dialog portals'
+)
+options=('!debug' '!lto')
+
+# Pinned by rustyscript's v8 crate in Cargo.lock (see nix/rusty-v8.nix
+# upstream). Providing the archive ourselves keeps the build from fetching
+# it implicitly and lets makepkg verify its checksum.
+_v8ver=142.2.0
+_v8target=x86_64-unknown-linux-gnu
+
+source=(
+  "$pkgname::git+$url.git"
+  "librusty_v8_release_$_v8target.a.gz::https://github.com/denoland/rusty_v8/releases/download/v$_v8ver/librusty_v8_release_$_v8target.a.gz"
+)
+sha256sums=(
+  'SKIP'
+  'c479a87e8f304cd83cf3f4ee0b6a57d8e1c3458b479dca12bd20674d5eb9a3ed'
+)
+
+pkgver() {
+  cd "$pkgname"
+
+  # Keep the upstream crate version as the base version.
+  local ver
+  ver=$(sed -n 's/^version = "\([^"]*\)"/\1/p' src/shojiwm/Cargo.toml | head -n1)
+  printf '%s.r%s.g%s' "${ver:-0}" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+build() {
+  cd "$srcdir/$pkgname"
+
+  export CARGO_TARGET_DIR=target
+  # rusty_v8 (via rustyscript) links the prebuilt V8 static archive instead
+  # of downloading it during the build.
+  export RUSTY_V8_ARCHIVE="$srcdir/librusty_v8_release_$_v8target.a.gz"
+  # libspa-sys (pipewire crate) uses bindgen, which requires libclang.
+  export LIBCLANG_PATH=/usr/lib
+
+  cargo build --release --locked -p shoji_wm -p xdg-desktop-portal-shojiwm
+}
+
+package() {
+  cd "$srcdir/$pkgname"
+
+  install -Dm755 target/release/shoji_wm \
+    "$pkgdir/usr/bin/shoji_wm"
+  install -Dm755 target/release/xdg-desktop-portal-shojiwm \
+    "$pkgdir/usr/bin/xdg-desktop-portal-shojiwm"
+
+  # TypeScript runtime the compositor loads its config from at
+  # /usr/lib/shojiwm in installed (non --dev) mode.
+  install -d "$pkgdir/usr/lib/shojiwm/packages" "$pkgdir/usr/lib/shojiwm/tools"
+  cp -R packages/shoji_wm "$pkgdir/usr/lib/shojiwm/packages/"
+  install -Dm644 tools/decoration-runtime.ts \
+    "$pkgdir/usr/lib/shojiwm/tools/decoration-runtime.ts"
+
+  # Default user config, copied to ~/.config/shojiwm by shojiwm-init-config.
+  install -d "$pkgdir/usr/share/shojiwm/default-config"
+  cp -R packages/config/. "$pkgdir/usr/share/shojiwm/default-config/"
+
+  cat > "$pkgdir/usr/bin/shojiwm-init-config" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+
+config_home="${XDG_CONFIG_HOME:-${HOME:?HOME is not set}/.config}"
+user_config_dir="$config_home/shojiwm"
+
+if [ ! -e "$user_config_dir/src/index.tsx" ]; then
+  mkdir -p "$user_config_dir"
+  cp -R /usr/share/shojiwm/default-config/. "$user_config_dir/"
+  chmod -R u+w "$user_config_dir"
+  echo "created ShojiWM config at $user_config_dir"
+else
+  echo "keeping existing ShojiWM config at $user_config_dir"
+fi
+
+mkdir -p "$user_config_dir/node_modules"
+if [ -e "$user_config_dir/node_modules/shoji_wm" ] || [ -L "$user_config_dir/node_modules/shoji_wm" ]; then
+  rm -rf "$user_config_dir/node_modules/shoji_wm"
+fi
+ln -s /usr/lib/shojiwm/packages/shoji_wm "$user_config_dir/node_modules/shoji_wm"
+
+cat > "$user_config_dir/package.json" <<'PACKAGE_JSON'
+{
+  "name": "shojiwm-user-config",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "shoji_wm": "file:./node_modules/shoji_wm"
+  }
+}
+PACKAGE_JSON
+
+cat > "$user_config_dir/tsconfig.json" <<'TSCONFIG_JSON'
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "jsxImportSource": "shoji_wm",
+    "strict": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true
+  }
+}
+TSCONFIG_JSON
+
+echo "ShojiWM config is ready."
+EOF
+  chmod 755 "$pkgdir/usr/bin/shojiwm-init-config"
+
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/wayland-sessions/shojiwm.desktop" <<EOF
+[Desktop Entry]
+Name=ShojiWM
+Comment=Start the ShojiWM Wayland compositor
+Exec=/usr/bin/shoji_wm --tty
+Type=Application
+DesktopNames=ShojiWM
+EOF
+
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/xdg-desktop-portal/portals/shojiwm.portal" <<EOF
+[portal]
+DBusName=org.freedesktop.impl.portal.desktop.shojiwm
+Interfaces=org.freedesktop.impl.portal.ScreenCast;org.freedesktop.impl.portal.Screenshot;
+UseIn=ShojiWM
+EOF
+
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.shojiwm.service" <<EOF
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.shojiwm
+Exec=/usr/bin/xdg-desktop-portal-shojiwm
+SystemdService=xdg-desktop-portal-shojiwm.service
+EOF
+
+  install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/user/xdg-desktop-portal-shojiwm.service" <<EOF
+[Unit]
+Description=Portal service (ShojiWM implementation)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.impl.portal.desktop.shojiwm
+ExecStart=/usr/bin/xdg-desktop-portal-shojiwm
+Restart=always
+RestartSec=500ms
+TimeoutStopSec=10
+EOF
+
+  install -Dm644 LICENSE \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

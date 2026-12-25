@@ -12,5 +12,6 @@ local:cressida-git
 local:ghostline-bin
 local:meiro-bin
 local:radmin-vpn-linux
+local:shojiwm-git
 local:Wireless-Device-Battery-Monitor
 
