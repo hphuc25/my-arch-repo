@@ -73,10 +73,12 @@ jobs:
         run: |
           set -euo pipefail
           echo "Downloading CachyOS v3 makepkg.conf..."
-          curl -sLo /etc/makepkg.conf https://raw.githubusercontent.com/CachyOS/docker-makepkg/refs/heads/master/docker-makepkg-v3/makepkg.conf
+          # -f + retries: a transient raw.githubusercontent error page (XML)
+          # must fail/retry here instead of landing in /etc/makepkg.conf.
+          curl -fsSL --retry 3 --retry-delay 2 --retry-all-errors -o /etc/makepkg.conf https://raw.githubusercontent.com/CachyOS/docker-makepkg/refs/heads/master/docker-makepkg-v3/makepkg.conf
           echo "Downloading CachyOS v3 rust.conf..."
           mkdir -p /etc/makepkg.conf.d
-          curl -sLo /etc/makepkg.conf.d/rust.conf https://raw.githubusercontent.com/CachyOS/docker-makepkg/refs/heads/master/docker-makepkg-v3/rust.conf
+          curl -fsSL --retry 3 --retry-delay 2 --retry-all-errors -o /etc/makepkg.conf.d/rust.conf https://raw.githubusercontent.com/CachyOS/docker-makepkg/refs/heads/master/docker-makepkg-v3/rust.conf
           sed -i 's/^PKGDEST=/#PKGDEST=/g' /etc/makepkg.conf
           sed -i 's/^LOGDEST=/#LOGDEST=/g' /etc/makepkg.conf
           sed -i 's/^PACKAGECARCH=/#PACKAGECARCH=/g' /etc/makepkg.conf

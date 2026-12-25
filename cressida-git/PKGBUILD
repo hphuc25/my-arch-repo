@@ -15,7 +15,7 @@
 pkgname=cressida-git
 _pkgname=cressida
 pkgver=0.1.0.r123.g5ef6821
-pkgrel=1
+pkgrel=2
 pkgdesc='Native Discord desktop client for Linux and Wayland'
 arch=('x86_64')
 url='https://github.com/Ly-sec/Cressida'
@@ -110,6 +110,10 @@ prepare() {
     "$srcdir/$_davedir/cpp/CMakeLists.txt"
   sed -i '/add_subdirectory(mls_ds)/d; /add_subdirectory(mls_vectors)/d' \
     "$srcdir/$_mlsdir/lib/CMakeLists.txt"
+  # ASN1_STRING_length is deprecated since OpenSSL 4.1 and mlspp builds with
+  # -Werror; ASN1_STRING_get_length is the drop-in replacement (OpenSSL 3.0+).
+  sed -i 's/ASN1_STRING_length(/ASN1_STRING_get_length(/g' \
+    "$srcdir/$_mlsdir/lib/hpke/src/certificate.cpp"
 }
 
 build() {

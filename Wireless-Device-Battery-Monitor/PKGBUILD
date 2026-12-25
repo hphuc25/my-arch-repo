@@ -12,7 +12,7 @@
 
 pkgname=wireless-device-battery-monitor-git
 pkgver=1.0.7.r71.g132a40d
-pkgrel=1
+pkgrel=2
 pkgdesc='Tray icon showing the battery level of wireless mice, keyboards and headsets (GTK4)'
 arch=('x86_64' 'aarch64')
 url='https://github.com/krisgfx9/Wireless-Device-Battery-Monitor'
@@ -63,7 +63,7 @@ package() {
   install -Dm644 linux/wireless-battery.svg \
     "$pkgdir/usr/share/icons/hicolor/scalable/apps/wireless-battery.svg"
   # Lets the active desktop session read hidraw battery reports without root.
-  install -Dm644 linux/99-wireless-battery.rules \
-    "$pkgdir/usr/lib/udev/rules.d/99-wireless-battery.rules"
+  install -Dm644 linux/70-wireless-battery.rules \
+    "$pkgdir/usr/lib/udev/rules.d/70-wireless-battery.rules"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
